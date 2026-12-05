@@ -40,7 +40,19 @@ const PLACEHOLDERS = [
   'YOUR_DATABASE_ID',
 ];
 
+/**
+ * The id this repository ships with.
+ *
+ * IT IS COMMITTED ON PURPOSE, because Workers Builds reads `wrangler.toml` when it deploys: a placeholder
+ * there yields a Worker that builds, boots, serves the login page and writes nowhere. So the guard no
+ * longer treats "a real id" as the failure — it treats "THIS real id" as a warning, because that is the
+ * case a fork actually hits: someone clones this, deploys, and silently writes into the upstream owner's
+ * database.
+ */
+const UPSTREAM_DATABASE_ID = 'a4f06bef-1a6e-4a9b-8442-5d89ce8e3c0e';
+
 const problems = [];
+const warnings = [];
 
 if (!existsSync(CONFIG)) {
   problems.push(`没有找到 ${CONFIG}。复制 wrangler.toml.example 并填入你自己的值。`);
@@ -59,15 +71,24 @@ if (!existsSync(CONFIG)) {
 
   // An empty or obviously-wrong id is the same failure with a different spelling.
   const match = text.match(/^\s*database_id\s*=\s*"([^"]*)"/m);
-  if (match && match[1].trim() === '') {
+  const id = match ? match[1].trim() : '';
+
+  if (match && id === '') {
     problems.push('database_id 是空字符串。');
   }
-  if (match && match[1] && !/^[0-9a-f-]{36}$/i.test(match[1].trim()) && !PLACEHOLDERS.includes(match[1].trim())) {
-    problems.push(`database_id「${match[1]}」看起来不像 UUID（应为 36 位十六进制与连字符）。`);
+  if (id && !/^[0-9a-f-]{36}$/i.test(id) && !PLACEHOLDERS.includes(id)) {
+    problems.push(`database_id「${id}」看起来不像 UUID（应为 36 位十六进制与连字符）。`);
+  }
+  if (id === UPSTREAM_DATABASE_ID) {
+    warnings.push(
+      'database_id 是本仓库自带的那个数据库。如果你是在自己的账号上部署，请先运行 ' +
+        '`npx wrangler d1 create cloud-ds-qq-bot` 并换成你自己的 UUID —— 否则数据会写进上游所有者的库里。',
+    );
   }
 
   // The Worker name is an identity, not a secret, but a stale one silently deploys over the wrong
-  // Worker — which looks like "my changes did not take effect".
+  // Worker — which looks like "my changes did not take effect". Workers Builds fails outright on a
+  // mismatch, so this is worth catching locally too.
   const nameMatch = text.match(/^\s*name\s*=\s*"([^"]*)"/m);
   if (!nameMatch || !nameMatch[1].trim()) {
     problems.push('缺少 Worker 的 `name`。');
@@ -81,4 +102,10 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log(`\x1b[32m部署前检查通过\x1b[0m — ${CONFIG} 里没有残留占位符。`);
+if (warnings.length > 0) {
+  console.warn('\n\x1b[33m提醒：\x1b[0m\n');
+  for (const w of warnings) console.warn(`  • ${w}`);
+  console.warn('');
+}
+
+console.log(`\x1b[32m部署前检查通过\x1b[0m — ${CONFIG} 的 database_id 是可用的 UUID。`);

@@ -51,22 +51,27 @@ enabled = true
 # custom_domain = true
 
 # ─────────────────────────────────────────────────────────────────────────────
-# D1 — create your own and paste the id:
+# D1 — the call log, sessions, settings and the admin password hash all live here.
 #
 # D1 is the only free-tier store whose write quota fits a call log: KV allows 1,000 writes/day while D1
-# allows 100,000 rows/day. See docs/adr/0004.
+# allows 100,000 rows/day.
 #
 # `database_id` is an IDENTIFIER, not a credential: it names which D1 database to bind, and without the
-# account's API token it grants access to nothing. It is still left as a placeholder here, because a
-# committed real id silently binds a fresh clone to someone else's database — the deploy then "works"
-# while writing to the wrong place. `npm run check:deploy` refuses to deploy while the placeholder is
-# present, so the failure is loud and happens before anything is uploaded.
+# account's API token it grants access to nothing.
 #
-# To use YOUR OWN database instead: `npx wrangler d1 create cloud-ds-qq-bot`, then replace both fields.
+# THIS IS A REAL ID, AND THAT IS DELIBERATE. It used to be a placeholder, on the theory that a fresh clone
+# should never silently bind someone else's database. That theory is right for a template and wrong for
+# this repository, because Workers Builds reads THIS file when it deploys: a placeholder there produces a
+# Worker that builds, starts, serves the login page — and writes nowhere. A deploy that appears to succeed
+# and silently loses data is worse than one that fails.
+#
+# WHAT THIS MEANS FOR A FORK: if you fork this and deploy, you will write into the database above unless
+# you change it. Create your own with `npx wrangler d1 create cloud-ds-qq-bot` and replace both fields.
+# `npm run check:deploy` warns when the id matches the one committed here.
 [[d1_databases]]
 binding = "DB"
 database_name = "cloud-ds-qq-bot"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "a4f06bef-1a6e-4a9b-8442-5d89ce8e3c0e"
 
 [vars]
 # Non-secret configuration only.

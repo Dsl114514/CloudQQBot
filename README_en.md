@@ -10,32 +10,65 @@
 
 ---
 
-## One-click deploy
+## Deployment
 
-Prefer not to run commands? This button walks you through it: clone the repo → create and bind the D1 database → build and deploy → open your Worker URL.
+Two ways: **Git-based** (push to deploy) or **local CLI** (most direct).
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Dsl114514/CloudQQBot)
+### Option 1: Workers Builds (deploy on push)
 
-**The button does:** clone the repo, `npm install`, `npm run build` (builds the Vue console), create the D1 database and write its `database_id` back, deploy the Worker.
+Cloudflare's "Deploy to Cloudflare" button relies on Cloudflare creating a Git repository, and that step **currently fails** — it reports that it cannot create a Git repository (a fault on Cloudflare's side). Connect the repository manually instead: that flow only reads your existing repo and creates nothing.
 
-**The button does not do (you supply these):**
+1. Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and select your Worker
+2. **Settings** → **Builds** → **Connect**
+3. Authorise GitHub, pick the `CloudQQBot` repository, branch `main`
+4. Build configuration:
+
+   | Field | Value |
+   |---|---|
+   | Build command | `npm run build` |
+   | Deploy command | `npx wrangler deploy` |
+   | Root directory | leave blank |
+
+5. **Save**, then push a commit (or hit Retry) to trigger the first build
+
+> **The Worker name in the dashboard must match `name` in `wrangler.toml`**, or the build fails outright. Here that is `cloud-ds-qq-bot`.
+
+> **`database_id` is already filled in** (`a4f06bef-…`), which is what lets Workers Builds deploy directly. But **if you are deploying to your own account**, that id points at the upstream owner's database — run `npx wrangler d1 create cloud-ds-qq-bot` first and use your own UUID. `npm run check:deploy` warns about this.
+
+### Option 2: Local CLI (get this working first)
+
+```bash
+git clone https://github.com/Dsl114514/CloudQQBot
+cd CloudQQBot
+npm install
+npx wrangler login
+npx wrangler d1 create cloud-ds-qq-bot     # note the UUID it prints
+```
+
+Paste that UUID into `wrangler.toml`, then:
+
+```bash
+npm run deploy
+```
+
+The full walkthrough — custom domain, QQ callback, DeepSeek token — is in the deployment walkthrough below.
+
+### After deploying
 
 | Item | How |
 |---|---|
-| **QQ AppID / AppSecret** | After deploying, enter them in the console under "QQ 接入 → 机器人凭据" — effective immediately |
+| **Claim the admin account** | Open `https://your-domain/setup` and set a password — **whoever does it first becomes the administrator** |
+| **QQ AppID / AppSecret** | Enter them in the console under "QQ 接入 → 机器人凭据" — effective immediately |
 | **DeepSeek session token** | Paste it once in the console's status page (needs a logged-in chat.deepseek.com) |
 | **The QQ callback URL** | Set it in the QQ Open Platform to `https://your-domain/qq/webhook` |
-| **Claim the admin account** | Open `/setup` and set a password — **whoever does it first becomes the administrator** |
 
 > ⚠️ **Open `/setup` and set a password immediately after deploying.** Until you do, anyone who knows the URL can claim the deployment.
 
 **If the deploy fails**, check in this order:
 
-1. **Does the build log show `npm run build`?** Without it `web/dist` does not exist and the Worker cannot start. This is the most common cause.
-2. **Is `database_id` a real UUID?** Cloudflare writes one back, but confirm it is not `REPLACE_WITH_YOUR_D1_DATABASE_ID`.
-3. **Do the D1 tables exist?** They are created on the first request; if the Worker complains about a missing table, the D1 binding is not connected.
-
-For finer control — a custom domain, local development — see **Deployment** below.
+1. **Does the build log show `npm run build`?** Without it `web/dist` does not exist and the Worker cannot start.
+2. **Does the Worker name match?** The dashboard name must equal `name` in `wrangler.toml`.
+3. **Is the D1 binding connected?** Tables are created on the first request; a "no such table" error means the binding is missing.
 
 ---
 
@@ -113,7 +146,7 @@ Transport                Upstream
 
 ---
 
-## Deployment
+## Deployment walkthrough
 
 Two ways. **Online** is the real production shape; **local** is for changing code and running tests.
 

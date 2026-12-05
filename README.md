@@ -10,32 +10,65 @@
 
 ---
 
-## 一键部署
+## 部署
 
-不想敲命令？点这个按钮，Cloudflare 会引导你：克隆仓库 → 创建并绑定 D1 数据库 → 构建并部署 → 打开你的 Worker 地址。
+两种方式：**Git 自动部署**（推代码就上线）或**本地 CLI 部署**（最直接）。
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Dsl114514/CloudQQBot)
+### 方式一：Workers Builds（推代码自动部署）
 
-**按钮会做：** 克隆仓库、`npm install`、`npm run build`（构建 Vue 控制台）、创建 D1 并写回 `database_id`、部署 Worker。
+Cloudflare 的「Deploy to Cloudflare」按钮依赖它自己创建 Git 仓库，而这一步**目前会失败**（Cloudflare 侧的故障，报「目前无法创建 Git 仓库」）。所以走手动连接，它只读你现有的仓库、不建新仓。
 
-**按钮不会做（需要你手动补）：**
+1. 打开 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)，选中你的 Worker
+2. **Settings** → **Builds** → **Connect**
+3. 授权 GitHub，选中 `CloudQQBot` 仓库，分支填 `main`
+4. 构建配置：
+
+   | 字段 | 值 |
+   |---|---|
+   | Build command | `npm run build` |
+   | Deploy command | `npx wrangler deploy` |
+   | Root directory | 留空 |
+
+5. **Save**，然后推一个提交（或点 Retry）触发首次构建
+
+> **Worker 名字必须和 `wrangler.toml` 里的 `name` 一致**，否则构建直接失败。这个仓库里是 `cloud-ds-qq-bot`。
+
+> **`database_id` 已经填好了**（`a4f06bef-…`），所以 Workers Builds 能直接部署。但**如果你是在自己的账号上部署**，那会写进我的数据库——先运行 `npx wrangler d1 create cloud-ds-qq-bot` 换成你自己的 UUID。`npm run check:deploy` 会提醒这件事。
+
+### 方式二：本地 CLI 部署（推荐先跑通这个）
+
+```bash
+git clone https://github.com/Dsl114514/CloudQQBot
+cd CloudQQBot
+npm install
+npx wrangler login
+npx wrangler d1 create cloud-ds-qq-bot     # 记下输出的 UUID
+```
+
+把 UUID 填进 `wrangler.toml`，然后：
+
+```bash
+npm run deploy
+```
+
+完整步骤（含自定义域名、QQ 回调配置、DeepSeek 令牌）见下面的**部署教程**。
+
+### 部署后必做
 
 | 项目 | 怎么做 |
 |---|---|
-| **QQ AppID / AppSecret** | 部署后在控制台「QQ 接入 → 机器人凭据」填，立刻生效 |
-| **DeepSeek 会话令牌** | 部署后在控制台「状态」页粘一次（需先登录 chat.deepseek.com） |
-| **QQ 回调地址** | 到 QQ 开放平台填 `https://你的域名/qq/webhook` |
-| **认领管理员** | 打开 `/setup` 设密码——**第一个设密码的人就是管理员** |
+| **认领管理员** | 打开 `https://你的域名/setup` 设密码——**第一个设密码的人就是管理员** |
+| **QQ AppID / AppSecret** | 控制台「QQ 接入 → 机器人凭据」填，立刻生效 |
+| **DeepSeek 会话令牌** | 控制台「状态」页粘一次（需先登录 chat.deepseek.com） |
+| **QQ 回调地址** | QQ 开放平台填 `https://你的域名/qq/webhook` |
 
 > ⚠️ **部署完请立刻打开 `/setup` 设密码。** 在那之前任何知道地址的人都能认领这个部署。
 
 **部署失败的话**，按顺序查：
 
-1. **构建日志里有没有 `npm run build`？** 没有它 `web/dist` 不存在，Worker 起不来。这是最常见的原因。
-2. **`wrangler.toml` 里的 `database_id` 是真实 UUID 吗？** Cloudflare 会写回一个，但确认一下不是 `REPLACE_WITH_YOUR_D1_DATABASE_ID`。
-3. **D1 表建了吗？** 首次请求会自动建表；如果 Worker 报错说找不到表，说明 D1 绑定没连上。
-
-需要更细的控制（自定义域名、本地开发）就看下面的**部署教程**。
+1. **构建日志里有没有 `npm run build`？** 没有它 `web/dist` 不存在，Worker 起不来。
+2. **Worker 名字对得上吗？** Cloudflare 面板里的名字必须等于 `wrangler.toml` 的 `name`。
+3. **D1 绑定连上了吗？** 首次请求会自动建表；报「找不到表」就是没连上。
 
 ---
 
@@ -115,7 +148,7 @@ README 里的数字都是量出来的，不是估的：
 
 ---
 
-## 部署教程
+## 完整部署教程
 
 两种方式，按你需要选。**线上部署**是真正在用的形态；**本地部署**用来改代码、跑测试。
 
