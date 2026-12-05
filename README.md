@@ -1,13 +1,41 @@
 # CloudQQBot
 
 > 不用 API key 的 DeepSeek QQ 机器人，跑在 Cloudflare Workers 免费版上。
-> A DeepSeek QQ bot that needs no API key, running on the Cloudflare Workers free plan.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Cloudflare-Workers-f38020)](https://workers.cloudflare.com/)
-[![Tests](https://img.shields.io/badge/tests-211%20passing-brightgreen)](#开发与测试--development)
+[![Tests](https://img.shields.io/badge/tests-211%20passing-brightgreen)](#开发与测试)
 
-**简体中文** · [English](#english)
+**简体中文** · [English](README_en.md)
+
+---
+
+## 一键部署
+
+不想敲命令？点这个按钮，Cloudflare 会引导你：创建仓库副本 → 创建并绑定 D1 数据库 → 构建并部署 → 打开你的 Worker 地址。
+
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Dsl114514/CloudQQBot)
+
+**按钮会做：** 克隆仓库、安装依赖、创建 D1 数据库并写回 `database_id`、构建前端、部署 Worker。
+
+**按钮不会做（需要你手动补）：**
+
+| 项目 | 怎么做 |
+|---|---|
+| **QQ AppID / AppSecret** | 部署后在控制台「QQ 接入 → 机器人凭据」填，立刻生效 |
+| **DeepSeek 会话令牌** | 部署后在控制台「状态」页粘一次（需先登录 chat.deepseek.com） |
+| **QQ 回调地址** | 到 QQ 开放平台填 `https://你的域名/qq/webhook` |
+| **认领管理员** | 打开 `/setup` 设密码——**第一个设密码的人就是管理员** |
+
+> ⚠️ **部署完请立刻打开 `/setup` 设密码。** 在那之前任何知道地址的人都能认领这个部署。
+>
+> **如果按钮部署后控制台打不开**，多半是 `database_id` 还是占位符。手动确认 `wrangler.toml` 里那一行是真实 UUID：
+> ```bash
+> npx wrangler d1 list          # 找到 cloud-ds-qq-bot 的 uuid
+> ```
+> `npm run check:deploy` 会在部署前拦住这种状态，但 Cloudflare 的网页流程不走这个检查。
+
+需要更细的控制（自定义域名、本地开发）就看下面的**部署教程**。
 
 ---
 
@@ -39,25 +67,19 @@ CloudQQBot 把一个 QQ 群机器人接到 `chat.deepseek.com` 的网页接口�
 
 ### 一次消息的完整路径
 
-```mermaid
-flowchart TD
-    A["群友 @ 机器人"] --> B["QQ 开放平台<br/>POST /qq/webhook"]
-    B --> C{"Ed25519 验签<br/>用 AppSecret"}
-    C -->|失败| C1["401，不处理"]
-    C -->|通过| D{"黑白名单<br/>与频率检查"}
-    D -->|拒绝| D1["静默忽略<br/>（不回原因，记审计）"]
-    D -->|通过| E["读取会话<br/>sessionId + lastMessageId"]
-    E --> F{"需要算力挑战？"}
-    F -->|每次都要| G["GET /api/v0/chat/create_pow_challenge"]
-    G --> H["在 Worker 内求解<br/>Keccak-23 · 分块 · 被杀就二分"]
-    H --> I["POST /api/v0/chat/completion<br/>带 PoW 头"]
-    I --> J{"上游返回"}
-    J -->|正常| K["解析回复<br/>存新 sessionId / messageId"]
-    J -->|空回答| J1["PoW 解被复用？<br/>重解一次"]
-    J -->|限流/过期| J2["降级：关闭思考/搜索重试"]
-    K --> L["sendQQMessage<br/>发回群里"]
-    L --> M["写 call_log<br/>审计可见"]
-```
+1. **群友 @ 机器人** → QQ 开放平台 `POST /qq/webhook`
+2. **Ed25519 验签**（用 AppSecret）—— 不通过直接 401
+3. **黑白名单与频率检查** —— 拒绝时静默忽略（不回原因，但记进审计）
+4. **读取会话** —— 上游要 `sessionId` 与上一条 `lastMessageId` **同时**存在才能延续上下文
+5. **获取算力挑战** —— `create_pow_challenge`，每个请求都要一个新的
+6. **在 Worker 内求解** —— Keccak-23，分块搜索，被杀就对半切重试
+7. **提交对话请求** —— `chat/completion`，带上 PoW 头
+8. **处理上游返回**
+   - 正常 → 解析回复，存新的 `sessionId` / `messageId`
+   - 空回答 → 说明 PoW 解被复用，重解一次
+   - 限流或过期 → 降级重试（关闭思考 / 搜索）
+9. **sendQQMessage** → 发回群里
+10. **写 `call_log`** → 审计台可见
 
 ### 为什么 PoW 要在 Worker 里解
 
@@ -78,26 +100,18 @@ README 里的数字都是量出来的，不是估的：
 
 ### 分层
 
-```mermaid
-flowchart LR
-    subgraph 接入
-        W["/qq/webhook<br/>QQ 事件"]
-        C["/admin<br/>控制台 SPA"]
-    end
-    subgraph 上游
-        P["upstream/pow.ts<br/>求解 + 预算"]
-        T["upstream/turn.ts<br/>会话推进"]
-        D["upstream/complete.ts<br/>降级链"]
-    end
-    W --> T
-    C --> D
-    T --> P
-    T --> D
-    D --> P
-    P --> U["chat.deepseek.com"]
+```
+接入层                 上游层
+├── /qq/webhook        ├── upstream/pow.ts       求解 + 预算
+│   QQ 事件            ├── upstream/turn.ts      会话推进
+└── /admin             └── upstream/complete.ts  降级链
+    控制台 SPA              │
+                            ▼
+                    chat.deepseek.com
 ```
 
-`upstream/` 是比「QQ」和「控制台」都低的一层。这样两个渠道共用同一条生成路径，而不是各自实现一遍——也让删掉其中一个渠道时，另一条不会跟着坏。
+`upstream/` 是比「QQ」和「控制台」都低的一层。两个渠道共用同一条生成路径，而不是各自实现一遍——也让删掉其中一个渠道时，另一条不会跟着坏。
+
 
 ---
 
@@ -341,322 +355,5 @@ PoW 的解是一次性的。同一个解发第二次，上游返回成功但内�
 ---
 
 ## 许可证
-
-[MIT](LICENSE)
-
----
-
-<a id="english"></a>
-
-# English
-
-> A DeepSeek QQ bot that needs no API key, running on the Cloudflare Workers free plan.
-
-**English** · [简体中文](#cloudqqbot)
-
-## What this is
-
-CloudQQBot connects a QQ group bot to the `chat.deepseek.com` web endpoint. It needs **no DeepSeek API key** and costs nothing monthly — the whole service runs within Cloudflare Workers' free tier, with data in a free D1 database.
-
-The trade-off: the web endpoint is not a public API. It gates automated requests behind a proof-of-work challenge. This project solves that challenge inside the Worker, at the moment a message arrives.
-
-Open the deployed URL and you get the console: audit log, sessions, scheduled tasks, settings. No config files to hand-write, no CLI to memorise.
-
-### Features
-
-| Feature | Notes |
-|---|---|
-| **Group chat** | Replies when @-mentioned, with context; upstream needs both the session id and the last message id to carry a thread |
-| **Direct messages** | Separate thread from group chat — the two never share context |
-| **Scheduled tasks** | Daily / weekly / interval proactive messages; fixed text, or let the model read the room |
-| **Interjections** | One unprompted line a day, at a random or fixed time |
-| **Audit** | One row per call: origin, model, latency, tokens, status, full request and response bodies; searchable, exportable |
-| **History** | Raw JSON extracted into readable conversations |
-| **Stats** | Daily volume, latency P50/P95, breakdown by origin / status / busiest users |
-| **Access control** | Open or allowlist-only; the deny list always wins |
-| **No browser PoW** | Solving happens server-side; the browser loads no wasm |
-
-## How it works
-
-### One message, end to end
-
-```mermaid
-flowchart TD
-    A["Member @-mentions the bot"] --> B["QQ Open Platform<br/>POST /qq/webhook"]
-    B --> C{"Ed25519 signature<br/>via AppSecret"}
-    C -->|fail| C1["401, dropped"]
-    C -->|pass| D{"Access rules<br/>and rate check"}
-    D -->|denied| D1["Silently ignored<br/>(reason logged, not sent)"]
-    D -->|allowed| E["Load thread<br/>sessionId + lastMessageId"]
-    E --> F{"Need a PoW?"}
-    F -->|every turn| G["GET /api/v0/chat/create_pow_challenge"]
-    G --> H["Solve inside the Worker<br/>Keccak-23 · chunked · bisect on kill"]
-    H --> I["POST /api/v0/chat/completion<br/>with the PoW header"]
-    I --> J{"Upstream reply"}
-    J -->|ok| K["Parse reply<br/>store new sessionId / messageId"]
-    J -->|empty body| J1["Solution reused?<br/>solve again"]
-    J -->|throttled / expired| J2["Degrade: retry without<br/>thinking or search"]
-    K --> L["sendQQMessage"]
-    L --> M["Write call_log"]
-```
-
-### Why the PoW has to be solved in the Worker
-
-Every request to the web endpoint needs a fresh, single-use solution. A free-tier Worker gets **10 ms of CPU per invocation**, and one solve is a few hundred thousand Keccak hashes. Whether that fits is an empirical question.
-
-The numbers in this README are measured, not estimated:
-
-| Quantity | Value | Source |
-|---|---|---|
-| One full solve on a laptop | ~350 ms (19.8 µs/hash) | local measurement |
-| CPU ceiling of a Cloudflare isolate | **~150,000 hashes** (≈67 ns/hash) | ramped until 1102/503 |
-| Clock inside the Worker | **unusable** | `cpuTime`, `performance.now()`, `Date.now()` all too coarse |
-| Hashes implied by the difficulty | ~144,000 | the challenge's difficulty field |
-
-The conclusion: **it fits, with about 4% headroom.** So the solver budgets in *range size* rather than time — there is no clock to read. One invocation searches 60,000 nonces; if it gets killed, the range is halved and retried recursively. Too small a range just costs a few more invocations; too large a one trips 1102 outright.
-
-`expire_at` is wired in as a real deadline: if there is not enough time left, the solve does not start. An expired solution still returns **HTTP 200 with an empty body** — the single hardest failure in this project to diagnose.
-
-### Layers
-
-```mermaid
-flowchart LR
-    subgraph Transport
-        W["/qq/webhook<br/>QQ events"]
-        C["/admin<br/>console SPA"]
-    end
-    subgraph Upstream
-        P["upstream/pow.ts<br/>solve + budget"]
-        T["upstream/turn.ts<br/>thread progression"]
-        D["upstream/complete.ts<br/>degradation chain"]
-    end
-    W --> T
-    C --> D
-    T --> P
-    T --> D
-    D --> P
-    P --> U["chat.deepseek.com"]
-```
-
-`upstream/` sits below both the QQ channel and the console. Both share one generation path instead of each implementing its own — which is also why removing one channel does not break the other.
-
----
-
-## Deployment
-
-Two ways. **Online** is the real production shape; **local** is for changing code and running tests.
-
-### Prerequisites
-
-- Node.js 20+
-- A Cloudflare account (the free plan is enough)
-- A **QQ bot application** — create one at [q.qq.com](https://q.qq.com/) via the official Agent channel; you get an AppID and AppSecret
-- A DeepSeek web account (to grab a session token)
-
----
-
-### 1. Online (Cloudflare)
-
-#### Install and create the database
-
-```bash
-git clone <your-repo-url> CloudQQBot
-cd CloudQQBot
-npm install
-
-npx wrangler login          # authorise once in a browser
-npx wrangler d1 create cloud-ds-qq-bot
-```
-
-That last command prints a UUID. **Copy it.**
-
-> **Never reuse someone else's `database_id`.** Nothing will complain — the deploy succeeds, the console
-> opens, and every row lands in a database you do not own. `npm run check:deploy` exists to stop exactly
-> this: it refuses to deploy while the file still holds a placeholder.
-
-#### Configure
-
-```bash
-cp wrangler.toml wrangler.local.toml
-```
-
-Edit `wrangler.local.toml`:
-
-```toml
-name = "cloud-ds-qq-bot"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "cloud-ds-qq-bot"
-database_id = "paste-the-uuid-from-the-previous-step"
-
-# Optional custom domain. Delete this block to use *.workers.dev instead.
-[[routes]]
-pattern = "bot.example.com"
-custom_domain = true
-```
-
-#### Deploy
-
-```bash
-npm run deploy:local
-```
-
-The first run downloads dependencies and builds the front end; a few minutes. It prints your URL when done.
-
-#### Claim the admin account
-
-Open `https://your-domain/setup` and set a password of at least 12 characters.
-
-> ⚠️ **Whoever opens that page first and sets a password becomes the administrator.** Until then the URL is
-> public. Do this **immediately** after deploying — not the next day.
->
-> If the URL will be reachable before you can claim it (DNS that resolves instantly, a public repo pointing
-> at the host), harden it first:
-> ```bash
-> npx wrangler secret put SETUP_TOKEN
-> ```
-> With that set, `/setup` also demands the token. Without it, it does not.
-
-You are signed in as soon as the password is set.
-
-#### Add the QQ credentials
-
-**Do it in the console — no CLI needed.** Sidebar → "QQ 接入" → "机器人凭据", enter the AppID (digits only) and AppSecret, save. Effective immediately.
-
-#### Point QQ at the Worker
-
-In the QQ Open Platform → Developer Settings → callback configuration:
-
-- **Callback URL**: `https://your-domain/qq/webhook`
-- **Events**: at least group @-messages and direct messages
-
-> **One application has exactly one callback URL.** If you previously pointed it at another bot, changing it
-> will silently deafen that one — no error, just no messages. Use two applications if you need two bots.
-
-#### Add the DeepSeek token
-
-Console → "状态" → "DeepSeek 会话令牌". On [chat.deepseek.com](https://chat.deepseek.com), run:
-
-```js
-localStorage.getItem('userToken')
-```
-
-Paste **the whole result** (with or without the `{"value":"…"}` wrapper — the value is extracted). Saving verifies it against upstream once.
-
-> Upstream documents ~6 hours; in practice it survives days. **The lifetime is unpredictable**, so treat
-> "still working" as luck rather than a guarantee. Paste a fresh one when it lapses.
-
-#### Verify
-
-```bash
-curl https://your-domain/health
-# {"ok":true,"cpuTimeAvailable":false,...}
-
-BASE_URL=https://your-domain npm run verify:console
-```
-
----
-
-### 2. Local (development)
-
-No Cloudflare account needed — D1 is emulated by a local SQLite file.
-
-```bash
-npm install
-cp wrangler.local.toml.example wrangler.local.toml
-```
-
-Any UUID works for `database_id` locally (nothing validates it).
-
-```bash
-cat > .dev.vars <<'EOF'
-# Local development only. Git-ignored.
-SETUP_TOKEN=localdev
-EOF
-```
-
-```bash
-npm run dev
-# Ready on http://127.0.0.1:8787
-```
-
-Open `http://127.0.0.1:8787/setup?token=localdev` and set a password. After that, `http://127.0.0.1:8787/` is the console. `wrangler dev` hot-reloads both the Worker and the front end.
-
-```bash
-npm run check          # TypeScript
-npm test               # 211 tests
-npm run check:views    # all 11 views actually render (SSR)
-npm run check:vue      # template compile guard
-npm run build:web      # front end only
-```
-
-> `check:views` builds the SSR bundle first. If it reports `SSR bundle is STALE`, the sources are newer than
-> the artefact — rerun `npm run build:web`.
-
----
-
-## Forgot the admin password
-
-Three ways, easiest first.
-
-**1. Set an environment variable in the Cloudflare dashboard (browser only)**
-
-Workers → your Worker → Settings → Variables → add `ADMIN_PASSWORD` with the new password. Effective immediately.
-
-- It **overrides** the password stored in D1 and **closes the setup wizard**
-- Setting it **invalidates every existing session** (sessions are signed with it)
-- Delete it when you are done to fall back to the D1 password
-
-**2. Delete the row with the CLI**
-
-```bash
-npx wrangler d1 execute cloud-ds-qq-bot --remote \
-  --command "DELETE FROM app_state WHERE key='admin_password';"
-```
-
-Then reopen `/setup`.
-
-**3. Change it normally**
-
-While signed in, Settings → 管理员密码. Requires the current password; other devices are signed out.
-
----
-
-## Project layout
-
-```
-src/
-  index.ts            Hono routes and entry point
-  upstream/           upstream core: PoW solving, thread progression, degradation
-  pow/                solver, orchestrator, Keccak
-  deepseek/           challenge acquisition and protocol details
-  qq/                 webhook, outbound messages, sessions, tasks, interjections, access rules
-  admin/              console API, auth, settings, export
-  db/                 D1 access and schema
-web/                  Vue 3 console (Vite)
-shared/types.ts       types shared by both sides
-```
-
-## FAQ
-
-**"The dashboard says the bot is offline."**
-Not a fault. QQ has two mutually exclusive ways to receive messages: WebSocket and Webhook. That indicator is the WebSocket status light, and a Worker cannot hold a WebSocket. **Do not click "reconnect"** — switching to WebSocket means this project stops receiving messages.
-
-**Replies are slow.**
-Every message solves a fresh proof-of-work: 1–2 seconds normally. Turning on web search is noticeably slower.
-
-**Upstream returns 200 with an empty reply.**
-Solutions are single-use. Send the same one twice and upstream reports success with no content. If you see this, something reused a solution — a case this codebase is explicitly written to avoid.
-
-**Callbacks started returning 401 after I changed the AppSecret.**
-The AppSecret is what signs callbacks. The value in the console must match the one in the QQ Open Platform exactly. Re-save it under "QQ 接入" → "机器人凭据".
-
-**Deploy succeeded but the console will not load.**
-Check that `run_worker_first` covers `/admin` and `/admin/*`. Without it the assets bypass the Worker and are served directly — **including the login page**, which publishes the console front end.
-
----
-
-## License
 
 [MIT](LICENSE)
