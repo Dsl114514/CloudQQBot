@@ -1,0 +1,51 @@
+# Local development overrides — TEMPLATE
+#
+# Copy this file to `wrangler.local.toml` and fill in your own values. That file is gitignored.
+#
+# WHY THIS FILE EXISTS. `npm run dev` runs `wrangler dev --config wrangler.local.toml`, and for most of
+# this project's life that file did not exist in the repository — so `npm run dev` failed on a fresh clone
+# with an error about a missing config rather than anything about the code. A template is the smallest
+# thing that makes the intended setup discoverable.
+#
+# WHAT BELONGS HERE, and why it is not just a copy of wrangler.toml:
+#
+#   - a LOCAL D1 database (`database_id` is a local binding name here, not a real UUID), so development
+#     never touches the production rows;
+#   - `QQ_SANDBOX = "true"`, because a bot must be sandbox-tested before it can go live;
+#   - secrets, which `wrangler dev` reads from `.dev.vars` — NOT from this file.
+#
+# Secrets are read from `.dev.vars` (also gitignored). Create it with the values you need:
+#
+#   DEEPSEEK_SESSION_TOKEN=...   the captured userToken; expires roughly every 6 hours
+#   QQ_APP_ID=...
+#   QQ_APP_SECRET=...            signs the QQ callbacks, NOT a model API key
+#   SETUP_TOKEN=...              lets you open /setup on the local instance
+#
+# The admin password is NOT here: it is a hash in D1, written by the wizard at /setup.
+
+name = "cloud-ds-qq-bot-dev"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+
+assets = { directory = "web/dist", binding = "ASSETS", run_worker_first = ["/admin", "/admin/*"] }
+
+[observability]
+enabled = true
+
+# A LOCAL database. `wrangler dev` treats this as a name in .wrangler/state, not a cloud UUID, so it is
+# safe to invent one — and inventing one is the point: it keeps `npm run dev` from writing to production.
+[[d1_databases]]
+binding = "DB"
+database_name = "cloud-ds-qq-bot-local"
+database_id = "local-development-placeholder"
+
+[vars]
+DEEPSEEK_API_BASE = "https://chat.deepseek.com"
+UPSTREAM_TIMEOUT_MS = "30000"
+
+# Sandbox first. Switching this to "false" before the bot is approved for production is the most common
+# cause of "messages are rejected with an error that does not mention the host" (QQ error 11292).
+QQ_SANDBOX = "true"
+
+# The zone used to decide where one chat "day" ends. Defaults to Asia/Shanghai when omitted.
+# QQ_SESSION_TZ = "Asia/Shanghai"

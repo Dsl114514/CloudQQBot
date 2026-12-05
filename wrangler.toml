@@ -1,0 +1,108 @@
+name = "cloud-ds-qq-bot"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+
+# No compatibility flags.
+#
+# An earlier revision set `performance_now_sub_ms`, which does not exist — the deploy was rejected with
+# "No such compatibility flag" (code 10021). The real timer knob is `precise_timers`, which is marked
+# `$experimental` in workerd and therefore unusable on a normal account.
+#
+# That is fine, because this Worker does not need sub-millisecond *wall* time: it measures CPU via
+# `performance.cpuTime` (a real API, no flag required) and falls back to wall time over a large enough
+# sample that 1 ms quantisation is negligible. See the chunk sizing in src/index.ts and the budget
+# assertions in scripts/verify.mjs.
+
+# The Vue admin console, built by Vite into `web/dist`.
+#
+# TOP-LEVEL, not inside [observability]. TOML assigns a key to the most recent table header, so an `assets`
+# line placed after `[observability]` is read as `observability.assets` — which wrangler reports as
+# "Unexpected fields found in observability field" and then IGNORES. The deploy still succeeds and the
+# console simply is not uploaded, so the warning is the only signal.
+#
+# `binding` is what exposes the assets to the Worker as `env.ASSETS`. WITHOUT IT the assets are still
+# uploaded and still served for URLs that match a file — but `env.ASSETS` is `undefined`, so the Worker
+# cannot look up `/admin/index.html` itself, and every console route answers 500. That failure mode is
+# confusing precisely because the files ARE deployed: `/index.html` returns 200 while `/admin` does not.
+#
+# `run_worker_first` IS A SECURITY SETTING HERE, not a performance one. By default Cloudflare serves a
+# matching static asset BEFORE the Worker runs — which would let anyone fetch the console's shell without
+# passing the Basic gate that protects every other `/admin/*` path. Listing the path makes the Worker run
+# first, so the auth check happens and only then is the asset handed over.
+#
+# THE DIRECTORY'S CONTENTS MAP TO THE URL ROOT, measured against a live deploy: with the directory set to
+# `web/dist/admin`, `/index.html` and `/assets/*` resolved while `/admin/index.html` did not. So
+# `directory = "web/dist"` combined with Vite emitting into `dist/admin/` is what produces the `/admin/...`
+# URLs the built HTML references. Getting this backwards makes the browser's bundle request fall through to
+# the Worker's catch-all and receive HTML — a MIME error that looks nothing like a path problem.
+assets = { directory = "web/dist", binding = "ASSETS", run_worker_first = ["/admin", "/admin/*"] }
+
+[observability]
+enabled = true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CUSTOM DOMAIN — set this to your own, or delete the block.
+#
+# The zone must be in the same Cloudflare account, and Cloudflare then issues the certificate and creates
+# the DNS record automatically. Without a route the Worker gets a `*.workers.dev` URL instead.
+#
+# [[routes]]
+# pattern = "bot.example.com"
+# custom_domain = true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# D1 — create your own and paste the id:
+#
+# D1 is the only free-tier store whose write quota fits a call log: KV allows 1,000 writes/day while D1
+# allows 100,000 rows/day. See docs/adr/0004.
+#
+# `database_id` is an IDENTIFIER, not a credential: it names which D1 database to bind, and without the
+# account's API token it grants access to nothing. It is still left as a placeholder here, because a
+# committed real id silently binds a fresh clone to someone else's database — the deploy then "works"
+# while writing to the wrong place. `npm run check:deploy` refuses to deploy while the placeholder is
+# present, so the failure is loud and happens before anything is uploaded.
+#
+# To use YOUR OWN database instead: `npx wrangler d1 create cloud-ds-qq-bot`, then replace both fields.
+[[d1_databases]]
+binding = "DB"
+database_name = "cloud-ds-qq-bot"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+# Non-secret configuration only.
+DEEPSEEK_API_BASE = "https://chat.deepseek.com"
+UPSTREAM_TIMEOUT_MS = "30000"
+
+# Route QQ message sends to the sandbox API host. A bot must be tested in the sandbox before it can go
+# live, and the sandbox is a DIFFERENT host — sending to the wrong one is rejected with an error that never
+# mentions the host, so getting this wrong looks like a permissions problem rather than a routing one.
+#
+# DEFAULT IS "false" (production). A deployment that receives real traffic is almost always a live bot, and
+# a sandbox default silently sends every reply to the wrong host — the bot looks dead while the audit log
+# shows successful model calls. Set "true" only while explicitly testing a sandbox app.
+#
+# The Worker also retries a rejected send (error 11292) against the other host, so a mismatch degrades to a
+# slower reply rather than a lost one — but that is a safety net, not a reason to leave this wrong.
+QQ_SANDBOX = "false"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SECRETS — set these with `npx wrangler secret put <NAME>`.
+#
+#   DEEPSEEK_SESSION_TOKEN   captured userToken; expires roughly every 6 hours and can also be rotated
+#                            at runtime from /admin → 状态, which writes it into D1 and verifies it
+#                            against upstream before reporting success
+#   QQ_APP_ID                from the QQ Agent channel. OPTIONAL — it can also be set in the console
+#                            (QQ 接入 → 机器人凭据), which stores it in D1 and takes precedence.
+#   QQ_APP_SECRET            signs the QQ callbacks (Ed25519), NOT a model API key. Same rule: the
+#                            value saved in the console wins over this secret.
+#   SETUP_TOKEN              OPTIONAL extra gate on the first-run wizard. By default NO token is
+#                            required: the first person to set a password becomes the administrator.
+#                            Set it if the URL is reachable before you can claim it.
+#   ADMIN_PASSWORD           Emergency override for the admin password. When set it is the ONLY
+#                            accepted password: the D1 hash is ignored, the wizard stays closed, and
+#                            every existing session is invalidated. Delete it to fall back to D1.
+#                            For recovery, not for normal operation.
+#
+# DELIBERATELY NOT THE NORMAL STORE: the admin password. It lives as a hash in D1 (`app_state`) so that
+# "no password set yet" is a DETECTABLE state — an unset Worker secret cannot be distinguished from an
+# empty one, and the first-run wizard needs that distinction. See docs/adr/0024.

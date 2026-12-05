@@ -1,0 +1,186 @@
+/**
+ * The console's design tokens.
+ *
+ * WHY CSS VARIABLES AND NOT A TAILWIND THEME OBJECT.
+ *
+ * Every colour here is defined once as a CSS custom property in `:root` / `.dark`, and Tailwind only
+ * references them through `@theme inline`. That means dark mode is a single class flip rather than a
+ * `dark:` variant on every utility — and it means a component never encodes a colour, so re-skinning the
+ * console is editing this file, not editing nine views.
+ *
+ * The palette is deliberately small. This is an operations console: it needs a readable neutral scale, one
+ * accent, and three semantic states (good / warn / bad). A larger palette would invite decoration.
+ */
+
+@import 'tailwindcss';
+
+/* The `dark` variant keys off a class on <html>, not the system preference, because the shell owns the
+   toggle. `prefers-color-scheme` alone cannot express "the user overrode the OS". */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+
+  /* Neutral surface scale. 0 is the page, 2 is a raised panel, 3 is a hover. */
+  --bg: oklch(0.995 0 0);
+  --panel: oklch(0.975 0.002 260);
+  --panel-2: oklch(0.955 0.003 260);
+  --line: oklch(0.9 0.004 260);
+  --line-strong: oklch(0.82 0.006 260);
+
+  /* Text. `muted` still has to pass contrast on `panel`, so it is not as light as it looks. */
+  --fg: oklch(0.22 0.008 260);
+  --fg-muted: oklch(0.5 0.01 260);
+  --fg-subtle: oklch(0.62 0.01 260);
+
+  /* One accent. `accent-fg` is the text that sits ON it. */
+  --accent: oklch(0.55 0.19 262);
+  --accent-hover: oklch(0.5 0.19 262);
+  --accent-fg: oklch(0.99 0 0);
+  --accent-soft: oklch(0.95 0.03 262);
+
+  /* Semantic states. Each has a soft background for pills/banners and a strong foreground for text. */
+  --good: oklch(0.55 0.15 152);
+  --good-soft: oklch(0.95 0.04 152);
+  --good-fg: oklch(0.36 0.11 152);
+
+  --warn: oklch(0.72 0.15 75);
+  --warn-soft: oklch(0.96 0.05 85);
+  --warn-fg: oklch(0.42 0.11 65);
+
+  --bad: oklch(0.58 0.2 25);
+  --bad-soft: oklch(0.95 0.04 25);
+  --bad-fg: oklch(0.42 0.16 25);
+
+  --note: oklch(0.6 0.14 250);
+  --note-soft: oklch(0.95 0.035 250);
+  --note-fg: oklch(0.4 0.13 250);
+
+  --radius: 0.625rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: oklch(0.17 0.006 260);
+  --panel: oklch(0.21 0.008 260);
+  --panel-2: oklch(0.25 0.009 260);
+  --line: oklch(0.3 0.01 260);
+  --line-strong: oklch(0.38 0.012 260);
+
+  --fg: oklch(0.93 0.005 260);
+  --fg-muted: oklch(0.7 0.012 260);
+  --fg-subtle: oklch(0.58 0.012 260);
+
+  --accent: oklch(0.68 0.16 262);
+  --accent-hover: oklch(0.74 0.16 262);
+  --accent-fg: oklch(0.16 0.01 262);
+  --accent-soft: oklch(0.3 0.06 262);
+
+  --good: oklch(0.7 0.15 152);
+  --good-soft: oklch(0.28 0.05 152);
+  --good-fg: oklch(0.85 0.12 152);
+
+  --warn: oklch(0.8 0.14 80);
+  --warn-soft: oklch(0.3 0.05 75);
+  --warn-fg: oklch(0.88 0.11 80);
+
+  --bad: oklch(0.68 0.19 25);
+  --bad-soft: oklch(0.29 0.06 25);
+  --bad-fg: oklch(0.85 0.13 25);
+
+  --note: oklch(0.7 0.13 250);
+  --note-soft: oklch(0.29 0.05 250);
+  --note-fg: oklch(0.85 0.1 250);
+}
+
+/**
+ * `inline` is load-bearing: without it Tailwind resolves `var(--bg)` at build time and the dark class
+ * would have no effect on any utility.
+ */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-good-fg: var(--good-fg);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-fg: var(--warn-fg);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-bad-fg: var(--bad-fg);
+  --color-note: var(--note);
+  --color-note-soft: var(--note-soft);
+  --color-note-fg: var(--note-fg);
+
+  --radius-card: var(--radius);
+
+  --font-sans: ui-sans-serif, system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+}
+
+/* ── base ───────────────────────────────────────────────────────────────── */
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    /* The console is a dense data tool; 15px keeps tables readable without zooming. */
+    font-size: 15px;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+
+  code,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+  }
+
+  /* Focus rings are visible on every interactive element, not just the ones someone remembered. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Numbers in tables must line up; `tabular-nums` is set once here rather than per cell. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ── scrollbars ─────────────────────────────────────────────────────────── */
+/* A default scrollbar in a dark panel looks like a rendering artefact. */
+@layer utilities {
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
