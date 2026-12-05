@@ -12,11 +12,11 @@
 
 ## One-click deploy
 
-Prefer not to run commands? This button walks you through it: fork the repo → create and bind the D1 database → build and deploy → open your Worker URL.
+Prefer not to run commands? This button walks you through it: clone the repo → create and bind the D1 database → build and deploy → open your Worker URL.
 
 [![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Dsl114514/CloudQQBot)
 
-**The button does:** clone the repo, install dependencies, create the D1 database and write its `database_id` back, build the front end, deploy the Worker.
+**The button does:** clone the repo, `npm install`, `npm run build` (builds the Vue console), create the D1 database and write its `database_id` back, deploy the Worker.
 
 **The button does not do (you supply these):**
 
@@ -28,12 +28,12 @@ Prefer not to run commands? This button walks you through it: fork the repo → 
 | **Claim the admin account** | Open `/setup` and set a password — **whoever does it first becomes the administrator** |
 
 > ⚠️ **Open `/setup` and set a password immediately after deploying.** Until you do, anyone who knows the URL can claim the deployment.
->
-> **If the console will not load after a button deploy**, the `database_id` is most likely still a placeholder. Check that line in `wrangler.toml` is a real UUID:
-> ```bash
-> npx wrangler d1 list          # find the uuid for cloud-ds-qq-bot
-> ```
-> `npm run check:deploy` catches this before a CLI deploy, but Cloudflare's web flow does not run it.
+
+**If the deploy fails**, check in this order:
+
+1. **Does the build log show `npm run build`?** Without it `web/dist` does not exist and the Worker cannot start. This is the most common cause.
+2. **Is `database_id` a real UUID?** Cloudflare writes one back, but confirm it is not `REPLACE_WITH_YOUR_D1_DATABASE_ID`.
+3. **Do the D1 tables exist?** They are created on the first request; if the Worker complains about a missing table, the D1 binding is not connected.
 
 For finer control — a custom domain, local development — see **Deployment** below.
 

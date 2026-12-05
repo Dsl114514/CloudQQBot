@@ -12,11 +12,11 @@
 
 ## 一键部署
 
-不想敲命令？点这个按钮，Cloudflare 会引导你：创建仓库副本 → 创建并绑定 D1 数据库 → 构建并部署 → 打开你的 Worker 地址。
+不想敲命令？点这个按钮，Cloudflare 会引导你：克隆仓库 → 创建并绑定 D1 数据库 → 构建并部署 → 打开你的 Worker 地址。
 
 [![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Dsl114514/CloudQQBot)
 
-**按钮会做：** 克隆仓库、安装依赖、创建 D1 数据库并写回 `database_id`、构建前端、部署 Worker。
+**按钮会做：** 克隆仓库、`npm install`、`npm run build`（构建 Vue 控制台）、创建 D1 并写回 `database_id`、部署 Worker。
 
 **按钮不会做（需要你手动补）：**
 
@@ -28,12 +28,12 @@
 | **认领管理员** | 打开 `/setup` 设密码——**第一个设密码的人就是管理员** |
 
 > ⚠️ **部署完请立刻打开 `/setup` 设密码。** 在那之前任何知道地址的人都能认领这个部署。
->
-> **如果按钮部署后控制台打不开**，多半是 `database_id` 还是占位符。手动确认 `wrangler.toml` 里那一行是真实 UUID：
-> ```bash
-> npx wrangler d1 list          # 找到 cloud-ds-qq-bot 的 uuid
-> ```
-> `npm run check:deploy` 会在部署前拦住这种状态，但 Cloudflare 的网页流程不走这个检查。
+
+**部署失败的话**，按顺序查：
+
+1. **构建日志里有没有 `npm run build`？** 没有它 `web/dist` 不存在，Worker 起不来。这是最常见的原因。
+2. **`wrangler.toml` 里的 `database_id` 是真实 UUID 吗？** Cloudflare 会写回一个，但确认一下不是 `REPLACE_WITH_YOUR_D1_DATABASE_ID`。
+3. **D1 表建了吗？** 首次请求会自动建表；如果 Worker 报错说找不到表，说明 D1 绑定没连上。
 
 需要更细的控制（自定义域名、本地开发）就看下面的**部署教程**。
 

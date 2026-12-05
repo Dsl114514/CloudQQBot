@@ -1,0 +1,37 @@
+# Secrets for `wrangler dev` and for the Deploy to Cloudflare button.
+#
+# THIS FILE IS A TEMPLATE. Copy it to `.dev.vars` for local development; the real
+# `.dev.vars` is git-ignored and must never be committed.
+#
+# The Deploy to Cloudflare flow reads this file to decide which secrets to ask for
+# during setup. A secret listed here appears as a prompt in the deploy UI; one that
+# is missing from this file is never asked for, and the deployment starts without it.
+#
+# NONE OF THESE ARE REQUIRED TO BOOT. The Worker starts, serves the login page and
+# the console with none of them set — which is deliberate: you claim the admin
+# account first, then fill these in from the console.
+
+# ── optional ──────────────────────────────────────────────────────────────────
+
+# Extra gate on the first-run wizard. Leave unset and the first person to open
+# /setup and set a password becomes the administrator. Set it if the URL will be
+# reachable before you can claim it.
+# SETUP_TOKEN=generate-with-openssl-rand-hex-16
+
+# Emergency override for the admin password. When set it is the ONLY accepted
+# password, the wizard closes, and every existing session is invalidated. Use it to
+# recover a lost password, then delete it.
+# ADMIN_PASSWORD=
+
+# ── set from the console instead (listed for completeness) ────────────────────
+
+# QQ bot credentials. Both can be entered in the console under 「QQ 接入 → 机器人凭据」,
+# which stores them in D1 and takes precedence over these. Prefer the console: it
+# needs no redeploy.
+# QQ_APP_ID=
+# QQ_APP_SECRET=
+
+# DeepSeek session token. Paste it in the console's 状态 page — it is verified
+# against upstream on save, which a blind secret cannot do. Expires unpredictably
+# (hours to days), so it needs rotating either way.
+# DEEPSEEK_SESSION_TOKEN=

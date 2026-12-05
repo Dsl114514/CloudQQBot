@@ -19,6 +19,10 @@ dist/
 .dev.vars.*
 .env
 .env.*
+# ...but the TEMPLATES must be tracked. `.dev.vars.example` is what the Deploy to
+# Cloudflare flow reads to decide which secrets to prompt for, so ignoring it makes
+# the button silently skip every secret.
+!.dev.vars.example
 !.env.example
 *.pem
 

@@ -4,8 +4,28 @@
   "private": true,
   "type": "module",
   "description": "DeepSeek web-backed QQ bot with an admin console, on the Cloudflare free plan",
+  "cloudflare": {
+    "bindings": {
+      "DEEPSEEK_SESSION_TOKEN": {
+        "description": "Optional. Better set it in the console's 状态 page after deploying — that verifies the token against upstream on save, which a blind secret cannot do. On chat.deepseek.com run `localStorage.getItem('userToken')` and paste the whole result."
+      },
+      "QQ_APP_ID": {
+        "description": "Optional. Set it in the console under 「QQ 接入 → 机器人凭据」 instead — no redeploy needed. From the [QQ Open Platform](https://q.qq.com/), Developer Settings."
+      },
+      "QQ_APP_SECRET": {
+        "description": "Optional. Also settable in the console. This signs the webhook callbacks (Ed25519), so it must match the value in the QQ portal exactly or callbacks return 401."
+      },
+      "SETUP_TOKEN": {
+        "description": "Optional. By default no token is required: the first person to open `/setup` and set a password becomes the administrator. Set this only if the URL will be reachable before you can claim it."
+      },
+      "ADMIN_PASSWORD": {
+        "description": "Optional, for recovery only. When set it is the ONLY accepted password, the setup wizard closes, and every existing session is invalidated. Delete it once you are back in."
+      }
+    }
+  },
   "scripts": {
     "dev": "wrangler dev --config wrangler.local.toml",
+    "build": "vite build --config web/vite.config.ts",
     "build:web": "vite build --config web/vite.config.ts && vite build --config web/vite.config.ts --mode ssr",
     "deploy": "node scripts/check-deploy.mjs && npm run build:web && wrangler deploy",
     "deploy:local": "node scripts/check-deploy.mjs --config wrangler.local.toml && npm run build:web && wrangler deploy --config wrangler.local.toml",
